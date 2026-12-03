@@ -1,0 +1,235 @@
+# ****************************************************************
+# MP4: Concert Attendance & Entry Monitoring System
+# Course: DASTRUC
+# Group Members: Borrinaga, Escanillas, Bulado, Basilio, Orillano
+# Test Students: Raizen, Rex, Carlo, Ricky, Glen
+# ****************************************************************
+
+# Global Data Structures
+concert_stack = []  # Stack (LIFO): to tracks ticket IDs currently inside the venue
+attendance_db = {}  # Dictionary (Hash Table): Our central database for all records
+
+# constants for rules validation
+MIN_ALLOWED_TIME = 45
+MAX_ALLOWED_TIME = 180
+
+
+# Helper function to prevent program crashes on invalid numerical inputs
+def get_safe_int(prompt):
+    while True:
+        try:
+            return int(input(prompt))
+        except ValueError:
+            print("INVALID INPUT: Please enter a valid whole number for time.")
+
+# FUNCTIONALITIES
+
+# 1. PUSH ATTENDEE (ENTRY / INSERT)
+# Implemented by: Borrinaga
+def push_attendee(ticket_id, name, entry_time):
+    if ticket_id in attendance_db:
+        existing_name = attendance_db[ticket_id]["name"]
+        if existing_name != name:
+            print(f"ERROR: Ticket {ticket_id} is already registered to '{existing_name}'. Access denied for '{name}'.")
+            return
+
+    # Prevent double entry (if they are already inside the venue)
+    if ticket_id in attendance_db and attendance_db[ticket_id]["exit_time"] is None:
+        print(f"ERROR: Ticket {ticket_id} ({name}) is already inside the venue!")
+        return
+
+    # Store entry records in the database
+    attendance_db[ticket_id] = {
+        "name": name,
+        "entry_time": entry_time,
+        "exit_time": None,
+        "duration": 0,
+        "violation": "None",
+    }
+
+    # Push Ticket ID to the stack
+    concert_stack.append(ticket_id)
+    print(f"ENTRY RECORDED: {name} ({ticket_id}) entered at minute {entry_time}.")
+
+# 2. POP ATTENDEE (EXIT / DELETE)
+# Implemented by: Borrinaga
+def pop_attendee(ticket_id, exit_time):
+    # Prevent exit if stack is empty (Boundary Condition)
+    if not concert_stack:
+        print("ERROR: Cannot process exit. The venue is completely empty!")
+        return
+
+    if ticket_id not in attendance_db:
+        print(f"ERROR: Ticket ID '{ticket_id}' was not checked into the venue!")
+        return
+
+    # Check LIFO Rule: Only the last person who entered can leave
+    top_ticket_id = concert_stack[-1]
+    if top_ticket_id != ticket_id:
+        offender_name = attendance_db[ticket_id]["name"]
+        correct_name = attendance_db[top_ticket_id]["name"]
+        print(f"LIFO RULE VIOLATION: {offender_name} cannot exit yet! {correct_name} must exit first.")
+        return
+
+    # Pop from stack if rule is followed
+    popped_id = concert_stack.pop()
+    student = attendance_db[popped_id]
+
+    # Record exit time and process business logic
+    student["exit_time"] = exit_time
+    calculate_duration(popped_id)
+    detect_violations(popped_id)
+
+    print(f"EXIT RECORDED: {student['name']} successfully exited at minute {exit_time}.")
+
+
+# 3. PEEK LAST ATTENDEE INSIDE
+# Implemented by: Escanillas
+def peek_last_attendee():
+    if not concert_stack:
+        print("\nPEEK: The venue is currently empty.")
+    else:
+        top_id = concert_stack[-1]
+        print(f"\n--- MOST RECENT ENTRY (TOP OF STACK) ---")
+        print(f"Ticket ID: {top_id} | Name: {attendance_db[top_id]['name']}")
+
+# 4. ATTENDANCE DURATION
+# Implemented by: Escanillas
+def calculate_duration(ticket_id):
+    student = attendance_db[ticket_id]
+    if student["exit_time"] is not None:
+        student["duration"] = student["exit_time"] - student["entry_time"]
+
+
+# 5. DETECT RULE VIOLATIONS
+# Implemented by: Bulado
+def detect_violations(ticket_id):
+    student = attendance_db[ticket_id]
+    duration = student["duration"]
+
+    if duration < MIN_ALLOWED_TIME:
+        student["violation"] = f"Early Exit ({duration} mins)"
+    elif duration > MAX_ALLOWED_TIME:
+        student["violation"] = f"Overstaying ({duration} mins)"
+    else:
+        student["violation"] = "None"
+
+
+# 6. DISPLAY OPERATIONS
+# Implemented by: Basilio
+def display_operations():
+    print("\n=========================================")
+    print(f"Total attendees currently inside: {len(concert_stack)}")
+    print("Attendees inside (Reverse Entry / Stack Order):")
+
+    if not concert_stack:
+        print(" -> No students currently inside.")
+    else:
+        # Loop backwards through the stack to display LIFO order
+        for ticket_id in reversed(concert_stack):
+            print(f" -> [Ticket: {ticket_id}] Name: {attendance_db[ticket_id]['name']}")
+    print("=========================================")
+
+
+# 7. ATTENDANCE REPORT
+# Implemented by: Orillano
+def attendance_report():
+    print("\n=========================================")
+    print("          FINAL ATTENDANCE REPORT       ")
+    print("=========================================")
+    print(f"Total Unique Attendees Processed: {len(attendance_db)}")
+
+    for ticket_id, data in attendance_db.items():
+        print(f"\nTicket ID: {ticket_id} | Name: {data['name']}")
+        print(f"  Entry Time: Minute {data['entry_time']}")
+        if data["exit_time"] is None:
+            print("  Exit Time:  Still Inside\n  Duration:   N/A\n  Violation:  None (Active)")
+        else:
+            print(f"  Exit Time:  Minute {data['exit_time']}")
+            print(f"  Duration:   {data['duration']} minutes")
+            print(f"  Violation:  {data['violation']}")
+    print("=========================================")
+
+
+# 8. SEARCH BAR
+# Implemented by: Borrinaga
+def search_ticket_id(ticket_id):
+    target = ticket_id.strip().upper()
+    if target not in attendance_db:
+        print(f"\nSEARCH ERROR: Ticket ID '{target}' NOT FOUND.")
+        return
+
+    student = attendance_db[target]
+    status = "Still Inside" if target in concert_stack else "Exited"
+    print(
+        f"\nFOUND: {student['name']} | Status: {status} | Entry: {student['entry_time']} | Exit: {student['exit_time']} | Violation: {student['violation']}")
+
+
+# 9. UPDATE DETAILS
+# Implemented by: Borrinaga
+def update_attendee(ticket_id):
+    target = ticket_id.strip().upper()
+    if target not in attendance_db:
+        print(f"\nUPDATE ERROR: Ticket ID '{target}' does not exist.")
+        return
+
+    new_name = input(f"Enter new name for {attendance_db[target]['name']} (or press Enter to skip): ").strip()
+    if new_name:
+        attendance_db[target]["name"] = new_name
+        print("SUCCESS: Attendee name updated.")
+
+
+# INTERACTIVE TERMINAL APP INTERFACE
+#Implemented by: All
+if __name__ == "__main__":
+    # Pre-loading the 5 distinct students in entry sequence
+    push_attendee("T-101", "Raizen", 10)
+    push_attendee("T-102", "Rex", 20)
+    push_attendee("T-103", "Carlo", 35)
+    push_attendee("T-104", "Ricky", 50)
+    push_attendee("T-105", "Glen", 65)
+
+    while True:
+        print("\n:::: MAIN MONITORING MENU ::::")
+        print("1. Push Attendee (Entry/Insert)")
+        print("2. Pop Attendee (Exit/Delete)")
+        print("3. Peek Last Attendee Inside")
+        print("4. Display Current Operations")
+        print("5. Generate Attendance Report")
+        print("6. Search Ticket ID")
+        print("7. Update Attendee Info")
+        print("8. Exit Program")
+
+        choice = input("Select an option (1-8): ").strip()
+
+        if choice == "1":
+            t_id = input("Enter Ticket ID: ").strip().upper()
+            name = input("Enter Attendee Name: ").strip()
+            time = get_safe_int("Enter Entry Timestamp (in minutes): ")
+            push_attendee(t_id, name, time)
+
+        elif choice == "2":
+            t_id = input("Enter Ticket ID trying to exit: ").strip().upper()
+            time = get_safe_int("Enter Exit Timestamp (in minutes): ")
+            pop_attendee(t_id, time)
+
+        elif choice == "3":
+            peek_last_attendee()
+
+        elif choice == "4":
+            display_operations()
+
+        elif choice == "5":
+            attendance_report()
+
+        elif choice == "6":
+            search_ticket_id(input("Enter Ticket ID to Search: "))
+
+        elif choice == "7":
+            update_attendee(input("Enter Ticket ID to Update: "))
+
+        elif choice == "8":
+            print("Closing application. Have a great day!")
+            break
+        else:
+            print("INVALID SELECTION. Please choose an option from 1 to 8.")
